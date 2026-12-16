@@ -52,7 +52,7 @@ button{border:0;border-radius:11px;padding:11px 14px;font:inherit;font-weight:70
 
 <section id="library" class="page">
   <h1>訓練資料庫</h1><p class="sub">建立、分類與管理你自己的排球訓練項目。</p>
-  <div class="actions" style="margin:0 0 12px"><button class="primary" onclick="openDrill()">＋ 新增訓練項目</button></div>
+  <div class="actions" style="margin:0 0 12px"><button class="primary" onclick="openDrill()">＋ 新增訓練項目</button><button class="secondary" onclick="manageCategories()">管理分類</button></div>
   <div class="card">
     <input id="searchDrill" placeholder="搜尋訓練名稱或關鍵字…" oninput="renderLibrary()">
     <div class="grid2"><div><label>分類篩選</label><select id="filterCat" onchange="renderLibrary()"><option value="">全部分類</option></select></div><div><label>顯示</label><select id="filterFav" onchange="renderLibrary()"><option value="all">全部項目</option><option value="fav">只看收藏</option></select></div></div>
@@ -97,20 +97,65 @@ button{border:0;border-radius:11px;padding:11px 14px;font:inherit;font-weight:70
 </nav>
 <div id="modalBack" class="modalback" onclick="if(event.target===this)closeModal()"><div class="modal" id="modal"></div></div><div id="toast" class="toast"></div>
 <script>
-const CATS=['暖身','發球','接發球','舉球','攻擊','攔網','防守','攻防串聯','團隊戰術','體能','其他'];
+const DEFAULT_CATS=['暖身','基本技術','團隊訓練','體能','其他'];
 const GOALS=['基本技術','發球','接發球','舉球','攻擊','攔網','防守','攻防串聯','團隊戰術','體能'];
 let drills=load('vc_drills',[]), plans=load('vc_plans',[]), current=[], editingId=null;
+let categories=load('vc_categories',null);
+if(!Array.isArray(categories)||!categories.length){
+  categories=[...DEFAULT_CATS];
+  [...drills.map(d=>d.category),...plans.flatMap(p=>(p.items||[]).map(x=>x.category))].filter(Boolean).forEach(c=>{if(!categories.includes(c))categories.push(c)});
+}
 function load(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}}
-function persist(){localStorage.setItem('vc_drills',JSON.stringify(drills));localStorage.setItem('vc_plans',JSON.stringify(plans));refresh()}
+function persist(){localStorage.setItem('vc_drills',JSON.stringify(drills));localStorage.setItem('vc_plans',JSON.stringify(plans));localStorage.setItem('vc_categories',JSON.stringify(categories));refresh()}
 function id(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function toast(s){let t=document.getElementById('toast');t.textContent=s;t.style.display='block';setTimeout(()=>t.style.display='none',2200)}
 function showPage(p){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id===p));document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x.dataset.page===p));if(p==='library')renderLibrary();if(p==='plans')renderPlans();if(p==='home')renderHome();if(p==='planner')renderPlanner();window.scrollTo(0,0)}
 function refresh(){renderHome();renderLibrary();renderPlans();renderPlanner();fillFilters()}
-function fillFilters(){let f=document.getElementById('filterCat');if(!f)return;let v=f.value;f.innerHTML='<option value="">全部分類</option>'+CATS.map(c=>`<option ${v===c?'selected':''}>${c}</option>`).join('')}
+function fillFilters(){let f=document.getElementById('filterCat');if(!f)return;let v=f.value;f.innerHTML='<option value="">全部分類</option>'+categories.map(c=>`<option value="${esc(c)}" ${v===c?'selected':''}>${esc(c)}</option>`).join('')}
 function renderHome(){document.getElementById('homeDrills').textContent=drills.length;document.getElementById('homePlans').textContent=plans.length;let el=document.getElementById('recentPlans');if(!plans.length){el.className='empty';el.textContent='目前還沒有菜單。建立第一份訓練計畫吧！';return}el.className='';el.innerHTML=plans.slice().reverse().slice(0,3).map(p=>`<div class="drill"><div class="row"><b>${esc(p.name)}</b><span class="tag">${p.total} 分鐘</span></div><p>${esc(p.date||'未設定日期')} · ${esc(p.type||'')}</p><button class="secondary small" onclick="loadPlan('${p.id}')">載入菜單</button></div>`).join('')}
 function renderLibrary(){let q=(document.getElementById('searchDrill')?.value||'').toLowerCase(),cat=document.getElementById('filterCat')?.value||'',fav=document.getElementById('filterFav')?.value||'all';let list=drills.filter(d=>(!q||(d.name+' '+d.objective+' '+d.category).toLowerCase().includes(q))&&(!cat||d.category===cat)&&(fav!=='fav'||d.fav));let el=document.getElementById('drillList');if(!list.length){el.innerHTML='<div class="card empty">目前沒有符合條件的訓練項目。<br>按「新增訓練項目」，建立你自己的 Drill。</div>';return}el.innerHTML=list.map(d=>`<div class="drill"><div class="row"><div><b>${esc(d.name)}</b> ${d.fav?'★':''}<div style="margin-top:5px"><span class="tag">${esc(d.category)}</span> <span class="tag">${d.duration||0} 分鐘</span> <span class="tag">${esc(d.level||'未設定難度')}</span></div></div><button class="secondary small" onclick="addDrillToPlan('${d.id}')">加入菜單</button></div><p>${esc(d.objective||'尚未填寫訓練目標')}</p><div class="mini-actions"><button class="ghost small" onclick="openDrill('${d.id}')">編輯</button><button class="ghost small" onclick="toggleFav('${d.id}')">${d.fav?'取消收藏':'加入收藏'}</button><button class="danger small" onclick="deleteDrill('${d.id}')">刪除</button></div></div>`).join('')}
-function openDrill(did){let d=drills.find(x=>x.id===did)||{};editingId=did||null;document.getElementById('modal').innerHTML=`<div class="row"><h2>${did?'編輯':'新增'}訓練項目</h2><button class="ghost small" onclick="closeModal()">✕</button></div><label>訓練名稱 *</label><input id="dName" value="${esc(d.name||'')}" placeholder="例如：三人接發球輪轉"><div class="grid2"><div><label>分類</label><select id="dCat">${CATS.map(c=>`<option ${d.category===c?'selected':''}>${c}</option>`).join('')}</select></div><div><label>建議時間（分鐘）</label><input id="dDuration" type="number" min="1" value="${d.duration||10}"></div></div><div class="grid2"><div><label>所需人數</label><input id="dPlayers" placeholder="例如：6–12 人" value="${esc(d.players||'')}"></div><div><label>難度</label><select id="dLevel">${['初階','中階','進階'].map(x=>`<option ${d.level===x?'selected':''}>${x}</option>`).join('')}</select></div></div><label>訓練目標</label><textarea id="dObjective" placeholder="這個練習希望改善什麼？">${esc(d.objective||'')}</textarea><label>場地配置與器材</label><textarea id="dSetup" placeholder="球員位置、球場區域、球具…">${esc(d.setup||'')}</textarea><label>執行方式</label><textarea id="dSteps" placeholder="請描述練習步驟…">${esc(d.steps||'')}</textarea><label>教練指導重點</label><textarea id="dCoaching" placeholder="觀察重點、常見錯誤…">${esc(d.coaching||'')}</textarea><label>備註／變化方式</label><textarea id="dNotes">${esc(d.notes||'')}</textarea><div class="actions"><button class="primary" onclick="saveDrill()">儲存項目</button><button class="ghost" onclick="closeModal()">取消</button></div>`;openModal()}
+function openDrill(did){let d=drills.find(x=>x.id===did)||{};editingId=did||null;document.getElementById('modal').innerHTML=`<div class="row"><h2>${did?'編輯':'新增'}訓練項目</h2><button class="ghost small" onclick="closeModal()">✕</button></div><label>訓練名稱 *</label><input id="dName" value="${esc(d.name||'')}" placeholder="例如：三人接發球輪轉"><div class="grid2"><div><label>分類</label><select id="dCat">${categories.map(c=>`<option value="${esc(c)}" ${d.category===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div><div><label>建議時間（分鐘）</label><input id="dDuration" type="number" min="1" value="${d.duration||10}"></div></div><div class="grid2"><div><label>所需人數</label><input id="dPlayers" placeholder="例如：6–12 人" value="${esc(d.players||'')}"></div><div><label>難度</label><select id="dLevel">${['初階','中階','進階'].map(x=>`<option ${d.level===x?'selected':''}>${x}</option>`).join('')}</select></div></div><label>訓練目標</label><textarea id="dObjective" placeholder="這個練習希望改善什麼？">${esc(d.objective||'')}</textarea><label>場地配置與器材</label><textarea id="dSetup" placeholder="球員位置、球場區域、球具…">${esc(d.setup||'')}</textarea><label>執行方式</label><textarea id="dSteps" placeholder="請描述練習步驟…">${esc(d.steps||'')}</textarea><label>教練指導重點</label><textarea id="dCoaching" placeholder="觀察重點、常見錯誤…">${esc(d.coaching||'')}</textarea><label>備註／變化方式</label><textarea id="dNotes">${esc(d.notes||'')}</textarea><div class="actions"><button class="primary" onclick="saveDrill()">儲存項目</button><button class="ghost" onclick="closeModal()">取消</button></div>`;openModal()}
+function manageCategories(){
+  document.getElementById('modal').innerHTML=`<div class="row"><h2>管理訓練分類</h2><button class="ghost small" onclick="closeModal()">✕</button></div>
+  <p class="sub">新增、重新命名或刪除分類。修改分類名稱時，已建立的訓練項目與已儲存菜單也會同步更新。</p>
+  <div class="row" style="align-items:flex-end"><div style="flex:1"><label>新增分類</label><input id="newCategoryName" placeholder="例如：發球接發訓練" maxlength="24"></div><button class="primary" onclick="addCategory()">新增</button></div>
+  <div id="categoryManagerList"></div>
+  <div class="actions"><button class="secondary" onclick="closeModal()">完成</button></div>`;
+  openModal();renderCategoryManager();
+}
+function renderCategoryManager(){
+  const el=document.getElementById('categoryManagerList');if(!el)return;
+  el.innerHTML=categories.map((c,i)=>`<div class="drill row"><div><b>${esc(c)}</b><p>${drills.filter(d=>d.category===c).length} 個訓練項目</p></div><div class="mini-actions"><button class="ghost small" onclick="renameCategory(${i})">改名</button><button class="danger small" onclick="deleteCategory(${i})">刪除</button></div></div>`).join('');
+}
+function addCategory(){
+  const input=document.getElementById('newCategoryName'),name=(input.value||'').trim();
+  if(!name){toast('請輸入分類名稱');return}
+  if(categories.some(c=>c.toLowerCase()===name.toLowerCase())){toast('這個分類已經存在');return}
+  categories.push(name);persist();manageCategories();toast('已新增分類');
+}
+function renameCategory(i){
+  const old=categories[i];if(old===undefined)return;
+  const name=prompt('請輸入新的分類名稱',old);if(name===null)return;
+  const next=name.trim();if(!next){toast('分類名稱不能空白');return}
+  if(categories.some((c,j)=>j!==i&&c.toLowerCase()===next.toLowerCase())){toast('這個分類名稱已經存在');return}
+  categories[i]=next;
+  drills.forEach(d=>{if(d.category===old)d.category=next});
+  plans.forEach(p=>(p.items||[]).forEach(x=>{if(x.category===old)x.category=next}));
+  current.forEach(x=>{if(x.category===old)x.category=next});
+  persist();manageCategories();toast('分類名稱已更新');
+}
+function deleteCategory(i){
+  const old=categories[i];if(old===undefined)return;
+  if(categories.length<=1){toast('至少需要保留一個分類');return}
+  if(!confirm('確定刪除「'+old+'」？使用這個分類的訓練項目與菜單項目會移至其他分類。'))return;
+  categories.splice(i,1);
+  const fallback=categories.includes('其他')?'其他':categories[0];
+  drills.forEach(d=>{if(d.category===old)d.category=fallback});
+  plans.forEach(p=>(p.items||[]).forEach(x=>{if(x.category===old)x.category=fallback}));
+  current.forEach(x=>{if(x.category===old)x.category=fallback});
+  persist();manageCategories();toast('分類已刪除，相關項目已重新分類');
+}
 function saveDrill(){let name=document.getElementById('dName').value.trim();if(!name){toast('請先填寫訓練名稱');return}let d={id:editingId||id(),name,category:document.getElementById('dCat').value,duration:+document.getElementById('dDuration').value||10,players:document.getElementById('dPlayers').value,level:document.getElementById('dLevel').value,objective:document.getElementById('dObjective').value,setup:document.getElementById('dSetup').value,steps:document.getElementById('dSteps').value,coaching:document.getElementById('dCoaching').value,notes:document.getElementById('dNotes').value,fav:drills.find(x=>x.id===editingId)?.fav||false};if(editingId)drills=drills.map(x=>x.id===editingId?d:x);else drills.push(d);closeModal();persist();toast('訓練項目已儲存')}
 function deleteDrill(did){if(!confirm('確定刪除此訓練項目？已加入菜單的內容不會被移除。'))return;drills=drills.filter(x=>x.id!==did);persist()}
 function toggleFav(did){drills=drills.map(d=>d.id===did?{...d,fav:!d.fav}:d);persist()}
@@ -128,8 +173,12 @@ function savePlan(){if(!current.length){toast('請先加入訓練項目');return
 function renderPlans(){let el=document.getElementById('allPlans');if(!plans.length){el.innerHTML='<div class="card empty">還沒有儲存的菜單。</div>';return}el.innerHTML=plans.slice().reverse().map(p=>`<div class="drill"><div class="row"><b>${esc(p.name)}</b><span class="tag">${p.total} 分鐘</span></div><p>${esc(p.date||'未設定日期')} · ${esc(p.type)} · ${p.items.length} 個項目</p><div class="mini-actions"><button class="secondary small" onclick="loadPlan('${p.id}')">載入／編輯</button><button class="danger small" onclick="deletePlan('${p.id}')">刪除</button></div></div>`).join('')}
 function loadPlan(pid){let p=plans.find(x=>x.id===pid);if(!p)return;current=JSON.parse(JSON.stringify(p.items));document.getElementById('planName').value=p.name;document.getElementById('planDate').value=p.date||'';document.getElementById('targetTime').value=p.target||60;document.getElementById('planType').value=p.type||'一般訓練';document.getElementById('planNotes').value=p.notes||'';renderPlanner();showPage('planner');toast('已載入菜單；儲存會另存一份')}
 function deletePlan(pid){if(!confirm('確定刪除這份菜單？'))return;plans=plans.filter(p=>p.id!==pid);persist()}
-function exportData(){let blob=new Blob([JSON.stringify({version:1,drills,plans},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='volley-coach-backup.json';a.click();URL.revokeObjectURL(a.href);toast('備份檔已匯出')}
-function importData(e){let file=e.target.files[0];if(!file)return;let r=new FileReader();r.onload=()=>{try{let data=JSON.parse(r.result);if(!Array.isArray(data.drills)||!Array.isArray(data.plans))throw Error();if(!confirm('匯入會以備份內容取代目前資料，確定繼續？'))return;drills=data.drills;plans=data.plans;persist();toast('資料匯入成功')}catch(err){alert('檔案格式不正確，無法匯入')}e.target.value=''};r.readAsText(file)}
+function exportData(){let blob=new Blob([JSON.stringify({version:2,categories,drills,plans},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='volley-coach-backup.json';a.click();URL.revokeObjectURL(a.href);toast('備份檔已匯出')}
+function importData(e){let file=e.target.files[0];if(!file)return;let r=new FileReader();r.onload=()=>{try{let data=JSON.parse(r.result);if(!Array.isArray(data.drills)||!Array.isArray(data.plans))throw Error();if(!confirm('匯入會以備份內容取代目前資料，確定繼續？'))return;drills=data.drills;plans=data.plans;
+categories=Array.isArray(data.categories)&&data.categories.length?[...new Set(data.categories.filter(c=>typeof c==='string'&&c.trim()).map(c=>c.trim()))]:[...DEFAULT_CATS];
+[...drills.map(d=>d.category),...plans.flatMap(p=>(p.items||[]).map(x=>x.category))].filter(Boolean).forEach(c=>{if(!categories.includes(c))categories.push(c)});
+if(!categories.length)categories=['其他'];
+persist();toast('資料匯入成功')}catch(err){alert('檔案格式不正確，無法匯入')}e.target.value=''};r.readAsText(file)}
 function resetAll(){if(!confirm('確定清除全部訓練項目與菜單？此動作無法復原。'))return;drills=[];plans=[];current=[];persist();toast('本機資料已清除')}
 setupGoals();document.getElementById('planDate').value=new Date().toISOString().slice(0,10);fillFilters();refresh();
 </script>

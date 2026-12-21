@@ -24,7 +24,7 @@ button{border:0;border-radius:11px;padding:11px 14px;font:inherit;font-weight:70
 .tabs button{background:transparent;color:#738294;flex:1;max-width:180px;padding:8px 4px;font-size:11px}.tabs button span{display:block;font-size:19px;margin-bottom:2px}.tabs button.active{color:var(--accent);background:var(--accent2)}
 .stat{background:#f6f9fb;border-radius:13px;padding:12px}.stat b{font-size:22px;display:block}.stat span{font-size:11px;color:var(--muted)}
 .tag{font-size:10px;background:#edf3f6;color:#526779;border-radius:99px;padding:4px 8px;display:inline-block}
-.drill{border:1px solid var(--line);border-radius:13px;padding:13px;margin:9px 0;background:#fff}
+.drill{border:1px solid var(--line);border-radius:13px;padding:13px;margin:9px 0;background:#fff}.category-row{cursor:grab;user-select:none}.category-row:active{cursor:grabbing}.category-grip{flex:1;min-width:0}.category-grip:first-letter{color:var(--muted)}.category-row[draggable="true"]{touch-action:pan-y}
 .drill p{font-size:12px;color:var(--muted);margin:6px 0;line-height:1.5;white-space:pre-wrap}
 .empty{text-align:center;padding:27px 12px;color:var(--muted);font-size:13px;line-height:1.7}
 .timebar{height:8px;background:#e8eef2;border-radius:20px;overflow:hidden;margin:10px 0}.timebar i{height:100%;display:block;background:var(--accent);width:0}
@@ -139,7 +139,19 @@ function manageCategories(){
 }
 function renderCategoryManager(){
   const el=document.getElementById('categoryManagerList');if(!el)return;
-  el.innerHTML=categories.map((c,i)=>`<div class="drill row"><div><b>${esc(c)}</b><p>${drills.filter(d=>d.category===c).length} 個訓練項目</p></div><div class="mini-actions"><button class="ghost small" onclick="renameCategory(${i})">改名</button><button class="danger small" onclick="deleteCategory(${i})">刪除</button></div></div>`).join('');
+  el.innerHTML=categories.map((c,i)=>`<div class="drill row category-row" data-category-index="${i}" draggable="true" ondragstart="categoryDragStart(event,${i})" ondragover="event.preventDefault()" ondrop="categoryDrop(event,${i})"><div class="category-grip" aria-label="拖曳調整順序">⠿ <b>${esc(c)}</b><p>${drills.filter(d=>d.category===c).length} 個訓練項目</p></div><div class="mini-actions"><button class="ghost small" onclick="renameCategory(${i})">改名</button><button class="danger small" onclick="deleteCategory(${i})">刪除</button></div></div>`).join('');
+  let touchStart=-1,touchTarget=-1;
+  el.ontouchstart=e=>{if(e.target.closest('button'))return;const row=e.target.closest('.category-row');if(row){touchStart=+row.dataset.categoryIndex;touchTarget=touchStart}};
+  el.ontouchmove=e=>{if(touchStart<0)return;e.preventDefault();const t=e.touches[0],row=document.elementFromPoint(t.clientX,t.clientY)?.closest('.category-row');if(row)touchTarget=+row.dataset.categoryIndex};
+  el.ontouchend=()=>{if(touchStart>=0&&touchTarget>=0&&touchStart!==touchTarget)reorderCategory(touchStart,touchTarget);touchStart=-1;touchTarget=-1};
+}
+let categoryDragIndex=-1;
+function categoryDragStart(e,i){categoryDragIndex=i;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(i))}
+function categoryDrop(e,i){e.preventDefault();const from=categoryDragIndex>=0?categoryDragIndex:+e.dataTransfer.getData('text/plain');categoryDragIndex=-1;reorderCategory(from,i)}
+function reorderCategory(from,to){
+  if(from<0||to<0||from>=categories.length||to>=categories.length||from===to)return;
+  const [moved]=categories.splice(from,1);categories.splice(to,0,moved);
+  persist();manageCategories();toast('分類順序已更新');
 }
 function addCategory(){
   const input=document.getElementById('newCategoryName'),name=(input.value||'').trim();

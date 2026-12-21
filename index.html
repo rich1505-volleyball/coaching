@@ -205,6 +205,6 @@ categories=Array.isArray(data.categories)&&data.categories.length?[...new Set(da
 if(!categories.length)categories=['其他'];
 persist();toast('資料匯入成功')}catch(err){alert('檔案格式不正確，無法匯入')}e.target.value=''};r.readAsText(file)}
 function resetAll(){if(!confirm('確定清除全部訓練項目與菜單？此動作無法復原。'))return;drills=[];plans=[];current=[];persist();toast('本機資料已清除')}
-seedCaptainMenu();setupGoals();document.getElementById('planDate').value=new Date().toISOString().slice(0,10);fillFilters();refresh();
+seedCaptainMenu();setupGoals();document.getElementById('planDate').value=new Date().toISOString().slice(0,10);document.getElementById('sortDrill').value=load('vc_drill_sort','default');fillFilters();refresh();
 </script>
 </body></html>
